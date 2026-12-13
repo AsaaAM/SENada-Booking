@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:dio/dio.dart';
 import '../providers/auth_provider.dart';
@@ -14,8 +16,14 @@ class HistoryTab extends StatefulWidget {
 
 class _HistoryTabState extends State<HistoryTab> {
   final ApiService _api = ApiService();
+  final NumberFormat _currencyFmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
   List<dynamic> _bookings = [];
   bool _isLoading = true;
+
+  String _formatRupiah(dynamic raw) {
+    final val = double.tryParse(raw?.toString() ?? '0') ?? 0;
+    return _currencyFmt.format(val);
+  }
 
   @override
   void initState() {
@@ -274,6 +282,382 @@ class _HistoryTabState extends State<HistoryTab> {
     );
   }
 
+  void _showBookingDetailSheet(Map<String, dynamic> b) {
+    final kode = b['kode_transaksi']?.toString() ?? 'SND-${b['id']}';
+    final category = _getBookingCategory(b);
+    final canCancel = _canCancelBooking(b);
+    final rawDate = (b['tanggal_booking_str'] ?? b['tanggal_booking']?.toString() ?? '');
+    final dateStr = rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate;
+    final rawStart = b['jam_mulai']?.toString() ?? '00:00';
+    final jamMulai = rawStart.length >= 5 ? rawStart.substring(0, 5) : rawStart;
+    final rawEnd = b['jam_selesai']?.toString() ?? '';
+    final jamSelesai = rawEnd.length >= 5 ? rawEnd.substring(0, 5) : '';
+    final fullImageUrl = ApiService.getFullImageUrl(b['foto_url']?.toString());
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Detail Pesanan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  _buildStatusBadge(category),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryColor.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.2)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Kode Transaksi Unik', style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryColor)),
+                          const SizedBox(height: 2),
+                          Text(
+                            kode,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: AppTheme.primaryColor,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Sebutkan kode ini jika butuh bantuan atau komplain.',
+                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.copy_rounded, color: AppTheme.primaryColor),
+                      tooltip: 'Salin Kode Transaksi',
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: kode));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Kode transaksi disalin!'), duration: Duration(seconds: 1)),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 58,
+                      height: 58,
+                      color: Colors.grey[200],
+                      child: fullImageUrl.isNotEmpty
+                          ? Image.network(
+                              fullImageUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.music_note, color: AppTheme.primaryColor),
+                            )
+                          : const Icon(Icons.music_note, color: AppTheme.primaryColor),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          b['nama_studio']?.toString() ?? 'Studio Musik',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        ),
+                        if ((b['lokasi']?.toString() ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            b['lokasi'].toString(),
+                            style: const TextStyle(fontSize: 12, color: AppTheme.textSecondaryColor),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 24),
+              if ((b['nama_room']?.toString() ?? '').isNotEmpty)
+                _buildDetailRow('Ruangan (Room)', b['nama_room'].toString()),
+              _buildDetailRow('Tanggal Main', dateStr),
+              _buildDetailRow('Jam & Durasi', '$jamMulai${jamSelesai.isNotEmpty ? ' - $jamSelesai' : ''} (${b['durasi'] ?? 1} jam)'),
+              _buildDetailRow('Metode Bayar', b['metode_pembayaran']?.toString() ?? '-'),
+              _buildDetailRow('Status Bayar', b['status_pembayaran']?.toString() ?? '-'),
+              if ((b['promo_kode']?.toString() ?? '').isNotEmpty)
+                _buildDetailRow('Kupon Promo', '${b['promo_kode']} (-${_formatRupiah(b['diskon_nominal'])})'),
+              _buildDetailRow('Total Pembayaran', _formatRupiah(b['total_harga'])),
+              if ((b['poin_earned'] as num?) != null && (b['poin_earned'] as num) > 0)
+                _buildDetailRow('Poin Diperoleh', '+${b['poin_earned']} Poin Nada'),
+              if ((b['user_rating'] as num?) != null) ...[
+                _buildDetailRow('Rating Anda', '${b['user_rating']}/5 ★'),
+                if ((b['user_review']?.toString() ?? '').isNotEmpty)
+                  _buildDetailRow('Ulasan', b['user_review'].toString()),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  if (category == 'Selesai' && b['user_rating'] == null) ...[
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _showRatingDialog(b);
+                        },
+                        icon: const Icon(Icons.star_rounded, size: 18, color: Colors.white),
+                        label: const Text('Beri Rating', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.amber.shade700,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  if (category == 'Berlangsung') ...[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _handleCancelAction(b);
+                        },
+                        icon: Icon(canCancel ? Icons.cancel_outlined : Icons.lock_clock, size: 16),
+                        label: Text(canCancel ? 'Batalkan' : '< 2 Jam'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: canCancel ? Colors.red : Colors.grey.shade600,
+                          side: BorderSide(color: canCancel ? Colors.red : Colors.grey.shade300),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryColor,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text('Tutup', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showRatingDialog(Map<String, dynamic> b) {
+    int selectedRating = 5;
+    final reviewCtrl = TextEditingController();
+    bool isSubmitting = false;
+
+    String ratingLabel(int r) {
+      switch (r) {
+        case 1:
+          return 'Sangat Kurang';
+        case 2:
+          return 'Kurang';
+        case 3:
+          return 'Cukup Baik';
+        case 4:
+          return 'Bagus';
+        case 5:
+        default:
+          return 'Sangat Bagus!';
+      }
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Column(
+            children: [
+              const Icon(Icons.stars_rounded, color: Colors.amber, size: 42),
+              const SizedBox(height: 8),
+              const Text('Beri Rating Studio', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(
+                b['nama_studio']?.toString() ?? 'Studio Musik',
+                style: const TextStyle(fontSize: 13, color: AppTheme.textSecondaryColor, fontWeight: FontWeight.normal),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (idx) {
+                    final star = idx + 1;
+                    final active = star <= selectedRating;
+                    return IconButton(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      constraints: const BoxConstraints(),
+                      icon: Icon(
+                        active ? Icons.star_rounded : Icons.star_border_rounded,
+                        color: active ? Colors.amber.shade600 : Colors.grey.shade400,
+                        size: 36,
+                      ),
+                      onPressed: isSubmitting ? null : () => setDialogState(() => selectedRating = star),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '$selectedRating/5 — ${ratingLabel(selectedRating)}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.amber.shade800,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: reviewCtrl,
+                  maxLines: 3,
+                  enabled: !isSubmitting,
+                  decoration: InputDecoration(
+                    hintText: 'Tulis ulasan Anda tentang studio ini (opsional)...',
+                    hintStyle: const TextStyle(fontSize: 12),
+                    filled: true,
+                    fillColor: Colors.grey.shade50,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: Colors.grey.shade300),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() => isSubmitting = true);
+                      final messenger = ScaffoldMessenger.of(this.context);
+                      final navigator = Navigator.of(ctx);
+                      try {
+                        final res = await _api.dio.post('/bookings/${b['id']}/rate', data: {
+                          'rating': selectedRating,
+                          'review': reviewCtrl.text.trim(),
+                        });
+                        if (res.statusCode == 200 && res.data['success'] == true) {
+                          navigator.pop();
+                          await _fetchHistory();
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(res.data['message'] ?? 'Terima kasih atas rating Anda!'),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                        } else {
+                          setDialogState(() => isSubmitting = false);
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(res.data['message'] ?? 'Gagal mengirim rating'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() => isSubmitting = false);
+                        String msg = 'Gagal mengirim rating';
+                        if (e is DioException && e.response?.data != null) {
+                          msg = e.response?.data['message'] ?? msg;
+                        }
+                        messenger.showSnackBar(
+                          SnackBar(content: Text(msg), backgroundColor: Colors.red),
+                        );
+                      }
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: isSubmitting
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  : const Text('Kirim Rating', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 125,
+            child: Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+          ),
+          const Text(': ', style: TextStyle(color: Colors.grey)),
+          Expanded(
+            child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildList(String tabType) {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
 
@@ -325,12 +709,15 @@ class _HistoryTabState extends State<HistoryTab> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             elevation: 2,
             shadowColor: Colors.black.withValues(alpha: 0.06),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Top Row: Tanggal, Status Chip & Total Harga
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _showBookingDetailSheet(b),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                  // Top Row: Tanggal, Status Chip & Kode Transaksi
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -352,6 +739,47 @@ class _HistoryTabState extends State<HistoryTab> {
                       _buildStatusBadge(category),
                     ],
                   ),
+                  if ((b['kode_transaksi']?.toString() ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    InkWell(
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: b['kode_transaksi'].toString()));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Kode transaksi disalin ke clipboard!'),
+                            duration: Duration(seconds: 1),
+                          ),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.2)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.receipt_long_rounded, size: 13, color: AppTheme.primaryColor),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Kode: ${b['kode_transaksi']}',
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.primaryColor,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(Icons.copy_rounded, size: 12, color: AppTheme.primaryColor),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
 
                   // Middle Row: Gambar Studio + Info Studio
@@ -393,6 +821,15 @@ class _HistoryTabState extends State<HistoryTab> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            if ((b['nama_room']?.toString() ?? '').isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                b['nama_room'].toString(),
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryColor),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                             const SizedBox(height: 4),
                             Row(
                               children: [
@@ -413,10 +850,18 @@ class _HistoryTabState extends State<HistoryTab> {
                                   style: const TextStyle(fontSize: 12, color: AppTheme.textSecondaryColor),
                                 ),
                                 Text(
-                                  'Rp${b['total_harga']}',
+                                  _formatRupiah(b['total_harga']),
                                   style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryColor, fontSize: 14),
                                 ),
                               ],
+                            ),
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                'Ketuk untuk lihat detail →',
+                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
+                              ),
                             ),
                           ],
                         ),
@@ -480,6 +925,70 @@ class _HistoryTabState extends State<HistoryTab> {
                     ),
                   ],
 
+                  // Rating Section untuk pesanan Selesai
+                  if (category == 'Selesai') ...[
+                    const SizedBox(height: 12),
+                    if (b['user_rating'] == null)
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () => _showRatingDialog(b),
+                          icon: const Icon(Icons.star_rounded, size: 18, color: Colors.white),
+                          label: const Text(
+                            'Beri Rating Studio',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.amber.shade700,
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.shade50,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.amber.shade200),
+                        ),
+                        child: Row(
+                          children: [
+                            ...List.generate(5, (i) {
+                              final filled = i < ((b['user_rating'] as num?)?.toInt() ?? 0);
+                              return Icon(
+                                filled ? Icons.star_rounded : Icons.star_border_rounded,
+                                size: 16,
+                                color: Colors.amber.shade700,
+                              );
+                            }),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${b['user_rating']}/5',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                                color: Colors.amber.shade900,
+                              ),
+                            ),
+                            if ((b['user_review']?.toString() ?? '').isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '• "${b['user_review']}"',
+                                  style: TextStyle(fontSize: 11, color: Colors.amber.shade900, fontStyle: FontStyle.italic),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+
                   // Tombol Batalkan untuk Tab Menunggu Konfirmasi
                   if (tabType == 'Menunggu') ...[
                     const SizedBox(height: 12),
@@ -499,6 +1008,7 @@ class _HistoryTabState extends State<HistoryTab> {
                   ],
                 ],
               ),
+            ),
             ),
           );
         },

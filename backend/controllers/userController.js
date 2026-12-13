@@ -89,3 +89,152 @@ exports.changePassword = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error: ' + error.message, data: null });
   }
 };
+
+exports.redeemPoints = async (req, res) => {
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const userId = req.user.id;
+    const { reward_type, title, points, diskon_persen, tipe } = req.body;
+
+    let rewardTitle = title || 'Voucher Spesial';
+    let pointsRequired = parseInt(points, 10);
+    let diskonPersen = parseInt(diskon_persen, 10) || 0;
+    let rewardTipe = tipe || 'diskon';
+    let prefix = 'VCHR';
+
+    if (reward_type === 'diskon_15' || (title && title.includes('15%'))) {
+      rewardTitle = 'Diskon Booking 15%';
+      pointsRequired = 100;
+      diskonPersen = 15;
+      rewardTipe = 'diskon';
+      prefix = 'NADA15';
+    } else if (reward_type === 'minuman' || (title && title.toLowerCase().includes('minuman'))) {
+      rewardTitle = 'Gratis 2 Botol Minuman';
+      pointsRequired = 50;
+      diskonPersen = 0;
+      rewardTipe = 'gratis_item';
+      prefix = 'MINUM';
+    } else if (reward_type === 'headphone' || (title && title.toLowerCase().includes('headphone'))) {
+      rewardTitle = 'Sewa Tambahan Headphone 1 Jam';
+      pointsRequired = 80;
+      diskonPersen = 0;
+      rewardTipe = 'gratis_item';
+      prefix = 'HDPH';
+    }
+
+    if (!pointsRequired || pointsRequired <= 0) {
+      await connection.rollback();
+      return res.status(400).json({ success: false, message: 'Jumlah poin penukaran tidak valid', data: null });
+    }
+
+    // 1. Cek saldo poin user dengan FOR UPDATE
+    const [users] = await connection.query('SELECT id, poin_nada FROM users WHERE id = ? FOR UPDATE', [userId]);
+    if (users.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ success: false, message: 'User tidak ditemukan', data: null });
+    }
+
+    const currentPoints = users[0].poin_nada || 0;
+    if (currentPoints < pointsRequired) {
+      await connection.rollback();
+      return res.status(400).json({ 
+        success: false, 
+        message: `Poin Nada tidak mencukupi. Anda memiliki ${currentPoints} Poin, dibutuhkan ${pointsRequired} Poin.`, 
+        data: null 
+      });
+    }
+
+    // 2. Potong poin user
+    const newPoints = currentPoints - pointsRequired;
+    await connection.query('UPDATE users SET poin_nada = ? WHERE id = ?', [newPoints, userId]);
+
+    // 3. Generate kode kupon unik khusus user ini
+    const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const couponCode = `${prefix}-${randomSuffix}`;
+
+    // 4. Masa berlaku 30 hari
+    const expiryDate = new Date();
+    expiryDate.setDate(expiryDate.getDate() + 30);
+    const expiryDateStr = expiryDate.toISOString().split('T')[0];
+
+    // 5. Simpan ke tabel user_coupons
+    const [insertResult] = await connection.query(
+      `INSERT INTO user_coupons (user_id, kode, judul, tipe, diskon_persen, poin_ditukar, status, tanggal_kadaluarsa)
+       VALUES (?, ?, ?, ?, ?, ?, 'Aktif', ?)`,
+      [userId, couponCode, rewardTitle, rewardTipe, diskonPersen, pointsRequired, expiryDateStr]
+    );
+
+    await connection.commit();
+
+    res.json({
+      success: true,
+      message: `Selamat! Berhasil menukarkan ${pointsRequired} Poin Nada dengan "${rewardTitle}".`,
+      data: {
+        coupon: {
+          id: insertResult.insertId,
+          kode: couponCode,
+          judul: rewardTitle,
+          tipe: rewardTipe,
+          diskon_persen: diskonPersen,
+          poin_ditukar: pointsRequired,
+          status: 'Aktif',
+          tanggal_kadaluarsa: expiryDateStr
+        },
+        sisa_poin: newPoints
+      }
+    });
+  } catch (error) {
+    await connection.rollback();
+    console.error('Error redeemPoints:', error);
+    res.status(500).json({ success: false, message: 'Server error: ' + error.message, data: null });
+  } finally {
+    connection.release();
+  }
+};
+
+exports.getUserCoupons = async (req, res) => {
+  try {
+    const targetUserId = req.params.id ? req.params.id : req.user.id;
+    if (req.user.id != targetUserId && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Akses ditolak', data: null });
+    }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    // Update kupon kedaluwarsa secara otomatis
+    await db.query(
+      `UPDATE user_coupons SET status = 'Kedaluwarsa' 
+       WHERE user_id = ? AND status = 'Aktif' AND tanggal_kadaluarsa IS NOT NULL AND tanggal_kadaluarsa < ?`,
+      [targetUserId, todayStr]
+    );
+
+    const [coupons] = await db.query(
+      `SELECT * FROM user_coupons WHERE user_id = ? ORDER BY id DESC`,
+      [targetUserId]
+    );
+
+    const formatted = coupons.map(c => {
+      let tglDapat = null;
+      if (c.tanggal_dapat) {
+        tglDapat = c.tanggal_dapat instanceof Date ? c.tanggal_dapat.toISOString() : String(c.tanggal_dapat);
+      }
+      let tglKadaluarsa = null;
+      if (c.tanggal_kadaluarsa) {
+        tglKadaluarsa = c.tanggal_kadaluarsa instanceof Date 
+          ? c.tanggal_kadaluarsa.toISOString().substring(0, 10) 
+          : String(c.tanggal_kadaluarsa).substring(0, 10);
+      }
+      return {
+        ...c,
+        tanggal_dapat: tglDapat,
+        tanggal_kadaluarsa: tglKadaluarsa
+      };
+    });
+
+    res.json({ success: true, message: 'Berhasil mengambil kupon user', data: formatted });
+  } catch (error) {
+    console.error('Error getUserCoupons:', error);
+    res.status(500).json({ success: false, message: 'Server error: ' + error.message, data: null });
+  }
+};

@@ -9,6 +9,7 @@ const bookingRoutes = require('./routes/bookingRoutes');
 const promoRoutes = require('./routes/promoRoutes');
 const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const studioAdminRoutes = require('./routes/studioAdminRoutes');
 
 const app = express();
 
@@ -24,6 +25,7 @@ app.use('/api/bookings', bookingRoutes);
 app.use('/api/promos', promoRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/studio-admin', studioAdminRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err.stack);

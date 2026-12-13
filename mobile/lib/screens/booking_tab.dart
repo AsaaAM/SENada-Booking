@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
@@ -183,6 +184,13 @@ class _BookingTabState extends State<BookingTab> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(b['nama_studio'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                                        if ((b['nama_room']?.toString() ?? '').isNotEmpty) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            b['nama_room'].toString(),
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryColor),
+                                          ),
+                                        ],
                                         const SizedBox(height: 4),
                                         Row(
                                           children: [
@@ -191,6 +199,43 @@ class _BookingTabState extends State<BookingTab> {
                                             Text('${b['jam_mulai'].substring(0, 5)} - ${b['jam_selesai'].substring(0, 5)}', style: const TextStyle(fontSize: 14, color: AppTheme.textSecondaryColor)),
                                           ],
                                         ),
+                                        if ((b['kode_transaksi']?.toString() ?? '').isNotEmpty) ...[
+                                          const SizedBox(height: 6),
+                                          InkWell(
+                                            onTap: () {
+                                              Clipboard.setData(ClipboardData(text: b['kode_transaksi'].toString()));
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                const SnackBar(content: Text('Kode transaksi disalin!'), duration: Duration(seconds: 1)),
+                                              );
+                                            },
+                                            borderRadius: BorderRadius.circular(6),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: AppTheme.primaryColor.withValues(alpha: 0.08),
+                                                borderRadius: BorderRadius.circular(6),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  const Icon(Icons.receipt_long, size: 12, color: AppTheme.primaryColor),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    b['kode_transaksi'].toString(),
+                                                    style: const TextStyle(
+                                                      fontFamily: 'monospace',
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: AppTheme.primaryColor,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  const Icon(Icons.copy_rounded, size: 11, color: AppTheme.primaryColor),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   )

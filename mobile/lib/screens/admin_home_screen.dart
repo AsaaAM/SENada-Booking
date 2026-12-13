@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:dio/dio.dart';
@@ -6,8 +7,6 @@ import 'dart:developer' as developer;
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
-import 'admin_add_studio_screen.dart';
-import 'login_screen.dart';
 
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
@@ -18,12 +17,17 @@ class AdminHomeScreen extends StatefulWidget {
 
 class AdminHomeScreenState extends State<AdminHomeScreen> {
   final ApiService _api = ApiService();
+  final TextEditingController _bookingSearchCtrl = TextEditingController();
+  final NumberFormat _currencyFmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
+
   List<dynamic> _bookings = [];
   List<dynamic> _studios = [];
   List<dynamic> _promos = [];
   bool _isLoading = true;
   bool _isLoadingStudios = true;
   bool _isLoadingPromos = true;
+  String _bookingSearchQuery = '';
+  String _bookingStatusFilter = 'Semua';
 
   @override
   void initState() {
@@ -31,6 +35,12 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
     _fetchBookings();
     _fetchStudios();
     _fetchPromos();
+  }
+
+  @override
+  void dispose() {
+    _bookingSearchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _fetchBookings() async {
@@ -68,26 +78,6 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
     }
     if (mounted) {
       setState(() => _isLoadingStudios = false);
-    }
-  }
-
-  Future<void> _updateBookingStatus(int id, String action) async {
-    try {
-      final response = await _api.dio.put('/admin/bookings/$id/$action');
-      if (response.statusCode == 200) {
-        await _fetchBookings();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(response.data['message'])),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal memperbarui status')),
-        );
-      }
     }
   }
 
@@ -157,21 +147,17 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
   Future<void> _navigateToAddStudio() async {
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const AdminAddStudioScreen()),
-    );
+    final result = await Navigator.pushNamed(context, '/admin-studio-form');
     if (result == true) {
       _fetchStudios();
     }
   }
 
   Future<void> _navigateToEditStudio(Map<String, dynamic> studio) async {
-    final result = await Navigator.push(
+    final result = await Navigator.pushNamed(
       context,
-      MaterialPageRoute(
-        builder: (_) => AdminAddStudioScreen(studioToEdit: studio),
-      ),
+      '/admin-studio-form',
+      arguments: studio,
     );
     if (result == true) {
       _fetchStudios();
@@ -179,23 +165,138 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
 
-  void _showConfirmDialog(int id, String action, String title) {
-    showDialog(
+  String _formatRupiah(dynamic raw) {
+    final val = double.tryParse(raw?.toString() ?? '0') ?? 0;
+    return _currencyFmt.format(val);
+  }
+
+  String _getAdminBookingCategory(Map<String, dynamic> b) {
+    if (b['status_pembayaran'] == 'Dibatalkan' || b['kategori'] == 'Dibatalkan') {
+      return 'Dibatalkan';
+    }
+    if (b['kategori'] != null && b['kategori'].toString().isNotEmpty) {
+      return b['kategori'].toString();
+    }
+    return b['status_pembayaran'] == 'Lunas' ? 'Berlangsung' : 'Menunggu Konfirmasi';
+  }
+
+  void _showBookingDetailSheet(Map<String, dynamic> b) {
+    final kode = b['kode_transaksi']?.toString() ?? 'SND-${b['id']}';
+    final category = _getAdminBookingCategory(b);
+    final dateStr = (b['tanggal_booking_str'] ?? b['tanggal_booking']?.toString() ?? '').substring(0, 10);
+    final jamMulai = (b['jam_mulai']?.toString() ?? '00:00').substring(0, 5);
+    final jamSelesai = (b['jam_selesai']?.toString() ?? '').length >= 5
+        ? b['jam_selesai'].toString().substring(0, 5)
+        : '';
+
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: const Text('Apakah Anda yakin?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Detail Transaksi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(category, style: const TextStyle(color: AppTheme.primaryColor, fontWeight: FontWeight.bold, fontSize: 12)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Kode Transaksi Unik', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      const SizedBox(height: 2),
+                      Text(kode, style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.bold, fontSize: 16)),
+                    ],
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy_rounded, color: AppTheme.primaryColor),
+                    tooltip: 'Salin Kode',
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: kode));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Kode transaksi disalin!'), duration: Duration(seconds: 1)),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            _buildDetailRow('Studio', b['nama_studio']?.toString() ?? '-'),
+            if ((b['nama_room']?.toString() ?? '').isNotEmpty)
+              _buildDetailRow('Ruangan (Room)', b['nama_room'].toString()),
+            _buildDetailRow('Nama Pemesan', b['nama_lengkap']?.toString() ?? '-'),
+            if ((b['email']?.toString() ?? '').isNotEmpty) _buildDetailRow('Email', b['email'].toString()),
+            if ((b['no_hp']?.toString() ?? '').isNotEmpty) _buildDetailRow('No. HP', b['no_hp'].toString()),
+            _buildDetailRow('Tanggal & Jam', '$dateStr | $jamMulai${jamSelesai.isNotEmpty ? ' - $jamSelesai' : ''} (${b['durasi']} jam)'),
+            _buildDetailRow('Metode Bayar', b['metode_pembayaran']?.toString() ?? '-'),
+            _buildDetailRow('Status Bayar', b['status_pembayaran']?.toString() ?? '-'),
+            if ((b['promo_kode']?.toString() ?? '').isNotEmpty)
+              _buildDetailRow('Kupon Promo', '${b['promo_kode']} (-${_formatRupiah(b['diskon_nominal'])})'),
+            _buildDetailRow('Total Dibayar', _formatRupiah(b['total_harga'])),
+            if ((b['poin_earned'] as num?) != null && (b['poin_earned'] as num) > 0)
+              _buildDetailRow('Poin Diperoleh', '+${b['poin_earned']} Poin Nada'),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryColor),
+                child: const Text('Tutup', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 115,
+            child: Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
           ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _updateBookingStatus(id, action);
-            },
-            child: const Text('Ya'),
+          const Text(': ', style: TextStyle(color: Colors.grey)),
+          Expanded(
+            child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           ),
         ],
       ),
@@ -204,83 +305,387 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
 
   Widget _buildBookingTab() {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
-    if (_bookings.isEmpty) return const Center(child: Text('Tidak ada pesanan'));
 
-    return RefreshIndicator(
-      onRefresh: _fetchBookings,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: _bookings.length,
-        itemBuilder: (context, index) {
-          final b = _bookings[index];
-          final bool isPending = b['status_pembayaran'] == 'Menunggu Konfirmasi';
-          
-          Color badgeColor = Colors.grey;
-          if (b['status_pembayaran'] == 'Lunas') badgeColor = Colors.green;
-          if (b['status_pembayaran'] == 'Dibatalkan') badgeColor = Colors.red;
-          if (isPending) badgeColor = Colors.orange;
+    final q = _bookingSearchQuery.trim().toLowerCase();
+    final filteredBookings = _bookings.where((raw) {
+      final b = Map<String, dynamic>.from(raw);
+      final category = _getAdminBookingCategory(b);
 
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(b['nama_studio'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      if (_bookingStatusFilter == 'Menunggu' && category != 'Menunggu Konfirmasi') {
+        return false;
+      }
+      if (_bookingStatusFilter != 'Semua' && _bookingStatusFilter != 'Menunggu' && category != _bookingStatusFilter) {
+        return false;
+      }
+
+      if (q.isNotEmpty) {
+        final kode = (b['kode_transaksi']?.toString() ?? 'snd-${b['id']}').toLowerCase();
+        final user = (b['nama_lengkap']?.toString() ?? '').toLowerCase();
+        final email = (b['email']?.toString() ?? '').toLowerCase();
+        final studio = (b['nama_studio']?.toString() ?? '').toLowerCase();
+        final room = (b['nama_room']?.toString() ?? '').toLowerCase();
+        return kode.contains(q) || user.contains(q) || email.contains(q) || studio.contains(q) || room.contains(q);
+      }
+      return true;
+    }).toList();
+
+    return Column(
+      children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _bookingSearchCtrl,
+                onChanged: (val) => setState(() => _bookingSearchQuery = val),
+                decoration: InputDecoration(
+                  hintText: 'Cari kode transaksi (SND-...), nama user, atau studio...',
+                  hintStyle: const TextStyle(fontSize: 13),
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: _bookingSearchQuery.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () {
+                            _bookingSearchCtrl.clear();
+                            setState(() => _bookingSearchQuery = '');
+                          },
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: Colors.grey.shade100,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: ['Semua', 'Menunggu', 'Berlangsung', 'Selesai', 'Dibatalkan'].map((status) {
+                    final isSelected = _bookingStatusFilter == status;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(status),
+                        selected: isSelected,
+                        onSelected: (_) => setState(() => _bookingStatusFilter = status),
+                        selectedColor: AppTheme.primaryColor,
+                        labelStyle: TextStyle(
+                          color: isSelected ? Colors.white : Colors.black87,
+                          fontSize: 12,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: badgeColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          b['status_pembayaran'], 
-                          style: TextStyle(color: badgeColor, fontSize: 12, fontWeight: FontWeight.bold)
-                        ),
-                      )
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Menampilkan ${filteredBookings.length} dari ${_bookings.length} riwayat transaksi semua studio',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: filteredBookings.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.receipt_long_outlined, size: 52, color: Colors.grey.shade400),
+                      const SizedBox(height: 8),
+                      Text(
+                        _bookingSearchQuery.isNotEmpty
+                            ? 'Transaksi dengan kata kunci "$_bookingSearchQuery" tidak ditemukan'
+                            : 'Belum ada riwayat transaksi',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey.shade600),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text('User: ${b['nama_lengkap']}'),
-                  Text('Jadwal: ${b['tanggal_booking'].toString().substring(0,10)} | ${b['jam_mulai']} (${b['durasi']} jam)'),
-                  Text('Total: Rp${b['total_harga']} | ${b['metode_pembayaran']}'),
-                  
-                  if (isPending) ...[
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                            onPressed: () => _showConfirmDialog(b['id'], 'approve', 'Terima Lunas'),
-                            child: const Text('ACC Lunas'),
+                )
+              : RefreshIndicator(
+                  onRefresh: _fetchBookings,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
+                    itemCount: filteredBookings.length,
+                    itemBuilder: (context, index) {
+                      final b = Map<String, dynamic>.from(filteredBookings[index]);
+                      final kode = b['kode_transaksi']?.toString() ?? 'SND-${b['id']}';
+                      final category = _getAdminBookingCategory(b);
+                      final dateStr = (b['tanggal_booking_str'] ?? b['tanggal_booking']?.toString() ?? '').substring(0, 10);
+                      final jamMulai = (b['jam_mulai']?.toString() ?? '00:00').substring(0, 5);
+
+                      Color badgeColor = Colors.green;
+                      if (category == 'Menunggu Konfirmasi') badgeColor = Colors.orange.shade800;
+                      if (category == 'Selesai') badgeColor = Colors.teal;
+                      if (category == 'Dibatalkan') badgeColor = Colors.red;
+
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => _showBookingDetailSheet(b),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    InkWell(
+                                      onTap: () {
+                                        Clipboard.setData(ClipboardData(text: kode));
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(content: Text('Kode $kode disalin!'), duration: const Duration(seconds: 1)),
+                                        );
+                                      },
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.primaryColor.withValues(alpha: 0.08),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              kode,
+                                              style: const TextStyle(
+                                                fontFamily: 'monospace',
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                                color: AppTheme.primaryColor,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            const Icon(Icons.copy_rounded, size: 12, color: AppTheme.primaryColor),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    Row(
+                                      children: [
+                                        if (b['status_pembayaran'] == 'Lunas')
+                                          Container(
+                                            margin: const EdgeInsets.only(right: 6),
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: Colors.green.withValues(alpha: 0.12),
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            child: const Text(
+                                              'Lunas',
+                                              style: TextStyle(color: Colors.green, fontSize: 11, fontWeight: FontWeight.bold),
+                                            ),
+                                          ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: badgeColor.withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            category,
+                                            style: TextStyle(color: badgeColor, fontSize: 11, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  b['nama_studio']?.toString() ?? 'Studio',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                ),
+                                if ((b['nama_room']?.toString() ?? '').isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Room: ${b['nama_room']}',
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryColor),
+                                  ),
+                                ],
+                                const SizedBox(height: 4),
+                                Text('User: ${b['nama_lengkap'] ?? '-'}', style: const TextStyle(fontSize: 13)),
+                                Text(
+                                  'Jadwal: $dateStr | $jamMulai (${b['durasi']} jam)',
+                                  style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Total: ${_formatRupiah(b['total_harga'])} • ${b['metode_pembayaran'] ?? '-'}',
+                                      style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryColor, fontSize: 13),
+                                    ),
+                                    Text(
+                                      'Lihat Detail →',
+                                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600, fontWeight: FontWeight.w600),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.red,
-                              side: const BorderSide(color: Colors.red),
-                            ),
-                            onPressed: () => _showConfirmDialog(b['id'], 'reject', 'Tolak Booking'),
-                            child: const Text('Tolak'),
-                          ),
-                        )
-                      ],
-                    )
-                  ]
-                ],
+                      );
+                    },
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  String _fallbackStudioAdminEmail(Map<String, dynamic> studio) {
+    final raw = (studio['nama_studio']?.toString() ?? '')
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .trim();
+    final words = raw.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final slug = words.length > 1 && words.first == 'studio'
+        ? words[1]
+        : (words.isNotEmpty ? words.first : 'studio${studio['id']}');
+    return 'admin.$slug@senada.com';
+  }
+
+  void _showManageStudioAdminSheet(Map<String, dynamic> studio) {
+    final emailCtrl = TextEditingController(
+      text: studio['studio_admin_email']?.toString() ?? _fallbackStudioAdminEmail(studio),
+    );
+    final nameCtrl = TextEditingController(
+      text: studio['studio_admin_name']?.toString() ?? 'Admin ${studio['nama_studio']}',
+    );
+    final passwordCtrl = TextEditingController();
+    bool isSaving = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => Container(
+          padding: EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10)),
+                ),
               ),
-            ),
-          );
-        },
+              const SizedBox(height: 16),
+              Text(
+                'Akun Admin — ${studio['nama_studio']}',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Admin studio hanya dapat mengelola studio ini (konfirmasi pesanan, pembayaran, dan 5 room). Password default: password123',
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryColor),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Nama Admin Studio',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  labelText: 'Email Login Admin Studio',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: passwordCtrl,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: 'Password Baru (kosongkan jika tidak diganti)',
+                  hintText: 'Minimal 8 karakter',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          final messenger = ScaffoldMessenger.of(this.context);
+                          final navigator = Navigator.of(ctx);
+                          setModalState(() => isSaving = true);
+                          try {
+                            final res = await _api.dio.post('/admin/studio-admins', data: {
+                              'studio_id': studio['id'],
+                              'nama_lengkap': nameCtrl.text.trim(),
+                              'email': emailCtrl.text.trim(),
+                              if (passwordCtrl.text.trim().isNotEmpty) 'password': passwordCtrl.text.trim(),
+                            });
+                            if (res.statusCode == 200 || res.statusCode == 201) {
+                              navigator.pop();
+                              await _fetchStudios();
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(res.data['message'] ?? 'Akun Admin Studio diperbarui'),
+                                  backgroundColor: Colors.green,
+                                ),
+                              );
+                            } else {
+                              setModalState(() => isSaving = false);
+                            }
+                          } catch (e) {
+                            setModalState(() => isSaving = false);
+                            String msg = 'Gagal menyimpan akun admin studio';
+                            if (e is DioException && e.response?.data is Map) {
+                              msg = e.response?.data['message']?.toString() ?? msg;
+                            }
+                            messenger.showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.red));
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryColor,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: isSaving
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Text('Simpan Akun Admin Studio', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -478,7 +883,7 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
                       const Divider(height: 1),
                       const SizedBox(height: 10),
 
-                      // Operational Hours
+                      // Operational Hours + Rooms & Studio Admin Info
                       Row(
                         children: [
                           const Icon(Icons.access_time, size: 16, color: Colors.grey),
@@ -486,6 +891,21 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
                           Text(
                             'Jam Operasional: $jamBukaStr - $jamTutupStr WIB',
                             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(Icons.meeting_room_outlined, size: 16, color: AppTheme.primaryColor),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${((s['rooms'] as List?) ?? []).length} Ruangan • Admin: ${s['studio_admin_email'] ?? _fallbackStudioAdminEmail(Map<String, dynamic>.from(s))}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryColor),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ],
                       ),
@@ -529,10 +949,21 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
 
                       const SizedBox(height: 14),
 
-                      // Action Buttons: Edit & Hapus Studio
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                      // Action Buttons: Admin Studio, Edit & Hapus Studio
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
+                          OutlinedButton.icon(
+                            onPressed: () => _showManageStudioAdminSheet(Map<String, dynamic>.from(s)),
+                            icon: const Icon(Icons.admin_panel_settings_outlined, size: 16, color: Colors.teal),
+                            label: const Text('Admin', style: TextStyle(color: Colors.teal)),
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: Colors.teal),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
                           OutlinedButton.icon(
                             onPressed: () => _navigateToEditStudio(Map<String, dynamic>.from(s)),
                             icon: const Icon(Icons.edit_outlined, size: 16, color: AppTheme.primaryColor),
@@ -543,7 +974,6 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             ),
                           ),
-                          const SizedBox(width: 8),
                           OutlinedButton.icon(
                             onPressed: () => _deleteStudio(s['id'], s['nama_studio'] ?? 'Studio'),
                             icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
@@ -1079,10 +1509,7 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
               onPressed: () async {
                 await Provider.of<AuthProvider>(context, listen: false).logout();
                 if (context.mounted) {
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  );
+                  Navigator.pushReplacementNamed(context, '/login');
                 }
               },
             )
@@ -1092,7 +1519,7 @@ class AdminHomeScreenState extends State<AdminHomeScreen> {
             unselectedLabelColor: Colors.white70,
             indicatorColor: Colors.white,
             tabs: [
-              Tab(text: 'Pemesanan Masuk'),
+              Tab(text: 'Riwayat'),
               Tab(text: 'Kelola Studio'),
               Tab(text: 'Kupon Promo'),
             ],

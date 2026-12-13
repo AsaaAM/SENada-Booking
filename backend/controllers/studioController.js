@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { ensureAppSchema, seedDefaultRoomsAndAdminForStudio } = require('../utils/bookingHelpers');
 
 // Ensure studio_images table exists
 const initTables = async () => {
@@ -70,6 +71,7 @@ exports.getStudioFilters = async (req, res) => {
 
 exports.getAllStudios = async (req, res) => {
   try {
+    await ensureAppSchema();
     const { search, kategori, harga_min, harga_max, sort, lokasi, fasilitas } = req.query;
     let query = 'SELECT * FROM studios WHERE 1=1';
     let params = [];
@@ -103,7 +105,7 @@ exports.getAllStudios = async (req, res) => {
 
     const [studios] = await db.query(query, params);
     
-    // get facilities and multiple images for each studio
+    // get facilities, multiple images, rooms, and studio admin info for each studio
     for (let studio of studios) {
       const [facilities] = await db.query('SELECT nama_fasilitas FROM studio_facilities WHERE studio_id = ?', [studio.id]);
       studio.fasilitas = facilities.map(f => f.nama_fasilitas);
@@ -113,6 +115,16 @@ exports.getAllStudios = async (req, res) => {
       if (studio.foto_urls.length === 0 && studio.foto_url) {
         studio.foto_urls = [studio.foto_url];
       }
+
+      const [rooms] = await db.query('SELECT * FROM studio_rooms WHERE studio_id = ? ORDER BY id ASC', [studio.id]);
+      studio.rooms = rooms;
+
+      const [admins] = await db.query(
+        `SELECT id, nama_lengkap, email FROM users WHERE role = 'studio_admin' AND studio_id = ? ORDER BY id ASC LIMIT 1`,
+        [studio.id]
+      );
+      studio.studio_admin_email = admins[0]?.email || null;
+      studio.studio_admin_name = admins[0]?.nama_lengkap || null;
     }
 
     res.json({ success: true, message: 'Berhasil mengambil data studio', data: studios });
@@ -124,7 +136,7 @@ exports.getAllStudios = async (req, res) => {
 
 exports.getStudioById = async (req, res) => {
   try {
-
+    await ensureAppSchema();
     const [studios] = await db.query('SELECT * FROM studios WHERE id = ?', [req.params.id]);
     if (studios.length === 0) return res.status(404).json({ success: false, message: 'Studio tidak ditemukan', data: null });
     
@@ -137,6 +149,9 @@ exports.getStudioById = async (req, res) => {
     if (studio.foto_urls.length === 0 && studio.foto_url) {
       studio.foto_urls = [studio.foto_url];
     }
+
+    const [rooms] = await db.query('SELECT * FROM studio_rooms WHERE studio_id = ? ORDER BY id ASC', [studio.id]);
+    studio.rooms = rooms;
     
     res.json({ success: true, message: 'Berhasil mengambil detail studio', data: studio });
   } catch (error) {
@@ -147,13 +162,21 @@ exports.getStudioById = async (req, res) => {
 
 exports.getStudioSchedules = async (req, res) => {
   try {
-    const { tanggal } = req.query; // YYYY-MM-DD
+    await ensureAppSchema();
+    const { tanggal, room_id } = req.query; // YYYY-MM-DD, optional room_id
     if (!tanggal) return res.status(400).json({ success: false, message: 'Tanggal diperlukan', data: null });
 
-    const [schedules] = await db.query(
-      'SELECT id, jam_mulai, status FROM schedules WHERE studio_id = ? AND tanggal = ? ORDER BY jam_mulai ASC',
-      [req.params.id, tanggal]
-    );
+    let sql = 'SELECT id, jam_mulai, status, room_id FROM schedules WHERE studio_id = ? AND tanggal = ?';
+    const params = [req.params.id, tanggal];
+
+    if (room_id) {
+      sql += ' AND room_id = ?';
+      params.push(room_id);
+    }
+
+    sql += ' ORDER BY jam_mulai ASC';
+
+    const [schedules] = await db.query(sql, params);
     res.json({ success: true, message: 'Berhasil mengambil jadwal', data: schedules });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Server error', data: null });
@@ -220,12 +243,20 @@ exports.createStudio = async (req, res) => {
 
     const [inserted] = await db.query('SELECT * FROM studios WHERE id = ?', [studioId]);
     const studio = inserted[0];
+
+    // Auto-create 5 default rooms & studio_admin account for the new studio
+    await ensureAppSchema();
+    const adminEmail = await seedDefaultRoomsAndAdminForStudio(studio);
+
+    const [rooms] = await db.query('SELECT * FROM studio_rooms WHERE studio_id = ? ORDER BY id ASC', [studioId]);
     studio.fasilitas = facilitiesList;
     studio.foto_urls = imagesList;
+    studio.rooms = rooms;
+    studio.studio_admin_email = adminEmail;
 
     res.status(201).json({
       success: true,
-      message: 'Studio berhasil ditambahkan',
+      message: `Studio berhasil ditambahkan beserta 5 ruangan & akun Admin Studio (${adminEmail} / password123)`,
       data: studio
     });
   } catch (error) {
@@ -244,6 +275,8 @@ exports.deleteStudio = async (req, res) => {
     }
 
     // Safely delete associated data
+    await db.query(`DELETE FROM users WHERE role = 'studio_admin' AND studio_id = ?`, [id]);
+    await db.query('DELETE FROM studio_rooms WHERE studio_id = ?', [id]);
     await db.query('DELETE FROM studio_images WHERE studio_id = ?', [id]);
     await db.query('DELETE FROM studio_facilities WHERE studio_id = ?', [id]);
     await db.query('DELETE FROM schedules WHERE studio_id = ?', [id]);
@@ -260,6 +293,15 @@ exports.deleteStudio = async (req, res) => {
 exports.updateStudio = async (req, res) => {
   try {
     const { id } = req.params;
+
+    if (req.user && req.user.role === 'studio_admin' && String(req.user.studio_id) !== String(id)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin studio hanya dapat mengubah informasi studionya sendiri.',
+        data: null,
+      });
+    }
+
     const { nama_studio, lokasi, jarak_statis, deskripsi, harga_per_jam, rating, foto_url, foto_urls, jam_buka, jam_tutup, fasilitas } = req.body;
 
     const [existing] = await db.query('SELECT * FROM studios WHERE id = ?', [id]);

@@ -1,12 +1,20 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
   late Dio _dio;
 
+  static String get serverHost {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return 'http://localhost:3000';
+    }
+    return 'http://10.0.2.2:3000';
+  }
+
   ApiService() {
     _dio = Dio(BaseOptions(
-      baseUrl: 'http://10.0.2.2:3000/api', // Emulator localhost
+      baseUrl: '$serverHost/api',
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 10),
     ));
@@ -24,8 +32,6 @@ class ApiService {
   }
 
   Dio get dio => _dio;
-
-  static const String serverHost = 'http://10.0.2.2:3000';
 
   static String getFullImageUrl(String? url) {
     if (url == null || url.trim().isEmpty) return '';

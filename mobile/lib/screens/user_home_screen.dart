@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
-import 'login_screen.dart';
 
 class UserHomeScreen extends StatelessWidget {
   const UserHomeScreen({super.key});
@@ -17,10 +16,7 @@ class UserHomeScreen extends StatelessWidget {
             onPressed: () async {
               await Provider.of<AuthProvider>(context, listen: false).logout();
               if (context.mounted) {
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                );
+                Navigator.pushReplacementNamed(context, '/login');
               }
             },
           )

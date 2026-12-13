@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:dio/dio.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
-import 'login_screen.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
@@ -17,6 +17,8 @@ class _ProfileTabState extends State<ProfileTab> {
   final ApiService _api = ApiService();
   Map<String, dynamic>? _userProfile;
   bool _isLoading = true;
+  List<dynamic> _userCoupons = [];
+  bool _isLoadingCoupons = false;
 
   // Notifikasi switches state
   bool _notifySchedule = true;
@@ -29,6 +31,7 @@ class _ProfileTabState extends State<ProfileTab> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetchProfile();
+      _fetchUserCoupons();
     });
   }
 
@@ -55,6 +58,27 @@ class _ProfileTabState extends State<ProfileTab> {
       }
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _fetchUserCoupons() async {
+    try {
+      final userId = Provider.of<AuthProvider>(context, listen: false).userId;
+      final path = userId != null ? '/users/$userId/coupons' : '/users/my-coupons';
+      setState(() => _isLoadingCoupons = true);
+      final response = await _api.dio.get(path);
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        if (mounted) {
+          setState(() {
+            _userCoupons = response.data['data'] ?? [];
+            _isLoadingCoupons = false;
+          });
+        }
+      } else {
+        if (mounted) setState(() => _isLoadingCoupons = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingCoupons = false);
     }
   }
 
@@ -141,16 +165,31 @@ class _ProfileTabState extends State<ProfileTab> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Voucher & Hadiah Menarik',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Voucher & Hadiah Menarik',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _showMyCouponsSheet();
+                  },
+                  icon: const Icon(Icons.confirmation_number_outlined, size: 16, color: AppTheme.primaryColor),
+                  label: Text(
+                    'Kupon Saya (${_userCoupons.where((c) => c['status'] == 'Aktif').length})',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.primaryColor),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             _buildRewardItem(
+              sheetContext: ctx,
+              rewardType: 'diskon_15',
               title: 'Diskon Booking 15%',
               points: 100,
               icon: Icons.confirmation_number_outlined,
@@ -158,6 +197,8 @@ class _ProfileTabState extends State<ProfileTab> {
               currentPoints: currentPoints,
             ),
             _buildRewardItem(
+              sheetContext: ctx,
+              rewardType: 'minuman',
               title: 'Gratis 2 Botol Minuman',
               points: 50,
               icon: Icons.local_drink_outlined,
@@ -165,6 +206,8 @@ class _ProfileTabState extends State<ProfileTab> {
               currentPoints: currentPoints,
             ),
             _buildRewardItem(
+              sheetContext: ctx,
+              rewardType: 'headphone',
               title: 'Sewa Tambahan Headphone 1 Jam',
               points: 80,
               icon: Icons.headphones_outlined,
@@ -175,17 +218,18 @@ class _ProfileTabState extends State<ProfileTab> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.grey.shade100,
+                color: Colors.amber.shade50,
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.amber.shade200),
               ),
               child: const Row(
                 children: [
-                  Icon(Icons.lightbulb_outline, size: 18, color: Colors.amber),
+                  Icon(Icons.stars_rounded, size: 20, color: Colors.orange),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Dapatkan +50 Poin setiap kali menyelesaikan sesi booking studio!',
-                      style: TextStyle(fontSize: 12, color: Colors.black87),
+                      'Dapatkan 1 Poin Nada setiap transaksi Rp 10.000 saat booking studio musik!',
+                      style: TextStyle(fontSize: 12, color: Colors.black87, fontWeight: FontWeight.w500),
                     ),
                   ),
                 ],
@@ -211,6 +255,8 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Widget _buildRewardItem({
+    required BuildContext sheetContext,
+    required String rewardType,
     required String title,
     required int points,
     required IconData icon,
@@ -249,16 +295,14 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
           ElevatedButton(
             onPressed: canRedeem
-                ? () {
-                    final messenger = ScaffoldMessenger.of(context);
-                    Navigator.pop(context);
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text('Selamat! Voucher "$title" berhasil ditukarkan!'),
-                        backgroundColor: Colors.green,
-                      ),
-                    );
-                  }
+                ? () => _confirmRedeemReward(
+                      sheetContext: sheetContext,
+                      rewardType: rewardType,
+                      title: title,
+                      points: points,
+                      icon: icon,
+                      color: color,
+                    )
                 : null,
             style: ElevatedButton.styleFrom(
               backgroundColor: color,
@@ -273,6 +317,625 @@ class _ProfileTabState extends State<ProfileTab> {
                 color: canRedeem ? Colors.white : Colors.grey.shade600,
                 fontWeight: FontWeight.bold,
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmRedeemReward({
+    required BuildContext sheetContext,
+    required String rewardType,
+    required String title,
+    required int points,
+    required IconData icon,
+    required Color color,
+  }) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: color, size: 24),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Tukar Poin Nada',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Tukarkan $points Poin Nada Anda dengan:', style: const TextStyle(fontSize: 14)),
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(Icons.lock_person_outlined, size: 16, color: Colors.blue.shade700),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Kupon hasil penukaran khusus untuk akun ini (tidak bisa digunakan akun lain) dan aktif 30 hari.',
+                    style: TextStyle(fontSize: 11, color: Colors.blue.shade700, height: 1.3),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(dialogCtx);
+              Navigator.pop(sheetContext);
+              _executeRedeem(
+                rewardType: rewardType,
+                title: title,
+                points: points,
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryColor,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('Ya, Tukar Sekarang', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _executeRedeem({
+    required String rewardType,
+    required String title,
+    required int points,
+  }) async {
+    // Tampilkan loading dialog
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(width: 16),
+                Text('Menukarkan poin...'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      final response = await _api.dio.post('/users/redeem-points', data: {
+        'reward_type': rewardType,
+        'title': title,
+        'points': points,
+      });
+
+      if (mounted) Navigator.pop(context); // Tutup loading dialog
+
+      if (response.statusCode == 200 && response.data['success']) {
+        final couponData = response.data['data']?['coupon'];
+        final couponCode = couponData?['kode'] ?? '';
+
+        // Segera perbarui profil dan daftar kupon
+        await _fetchProfile();
+        await _fetchUserCoupons();
+
+        if (mounted) {
+          _showRedeemSuccessDialog(
+            title: title,
+            code: couponCode,
+            points: points,
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(response.data['message'] ?? 'Gagal menukarkan poin'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context); // Tutup loading dialog
+        String msg = 'Gagal memproses penukaran poin';
+        if (e is DioException && e.response?.data != null) {
+          msg = e.response?.data['message'] ?? msg;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  void _showRedeemSuccessDialog({
+    required String title,
+    required String code,
+    required int points,
+  }) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        contentPadding: const EdgeInsets.all(22),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.green.shade50,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.check_circle_rounded, color: Colors.green.shade600, size: 48),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Penukaran Berhasil!',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Anda berhasil menukarkan $points Poin Nada untuk "$title".',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryColor.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    code,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                      letterSpacing: 1.5,
+                      color: AppTheme.primaryColor,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  IconButton(
+                    icon: const Icon(Icons.copy_rounded, size: 20, color: AppTheme.primaryColor),
+                    tooltip: 'Salin Kode Kupon',
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: code));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Kode kupon berhasil disalin ke clipboard!'),
+                          duration: Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Kupon ini khusus untuk akun Anda dan otomatis tersedia tinggal pencet di halaman pemesanan studio!',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600, height: 1.3),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Tutup'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _showMyCouponsSheet();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primaryColor,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Buka Kupon', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 1.5 DAFTAR KUPON & VOUCHER AKTIF SAYA SHEET
+  void _showMyCouponsSheet() {
+    _fetchUserCoupons();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final activeCoupons = _userCoupons.where((c) => c['status'] == 'Aktif').toList();
+          final usedCoupons = _userCoupons.where((c) => c['status'] != 'Aktif').toList();
+
+          return Container(
+            height: MediaQuery.of(context).size.height * 0.75,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 48,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.confirmation_number_rounded, color: AppTheme.primaryColor, size: 26),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Kupon & Voucher Saya',
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            '${activeCoupons.length} kupon aktif siap dipakai',
+                            style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh_rounded, color: AppTheme.primaryColor),
+                      tooltip: 'Muat Ulang',
+                      onPressed: () async {
+                        setSheetState(() => _isLoadingCoupons = true);
+                        await _fetchUserCoupons();
+                        setSheetState(() {});
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.grey),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: _isLoadingCoupons
+                      ? const Center(child: CircularProgressIndicator())
+                      : _userCoupons.isEmpty
+                          ? Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: Colors.amber.shade50,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(Icons.stars_rounded, size: 48, color: Colors.amber),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  const Text(
+                                    'Belum Ada Kupon Aktif',
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                                    child: Text(
+                                      'Dapatkan 1 Poin Nada setiap transaksi Rp 10.000 saat booking studio musik, lalu tukarkan poin dengan voucher diskon!',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: Colors.grey.shade600, fontSize: 12, height: 1.4),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 20),
+                                  ElevatedButton.icon(
+                                    onPressed: () {
+                                      Navigator.pop(ctx);
+                                      final userPoints = (_userProfile?['poin_nada'] as num?)?.toInt() ?? 0;
+                                      _showPointsSheet(userPoints);
+                                    },
+                                    icon: const Icon(Icons.stars_rounded, size: 18),
+                                    label: const Text('Tukar Poin Nada'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppTheme.primaryColor,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : ListView(
+                              children: [
+                                if (activeCoupons.isNotEmpty) ...[
+                                  const Padding(
+                                    padding: EdgeInsets.only(bottom: 10),
+                                    child: Text(
+                                      'Kupon Aktif Tersedia',
+                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.green),
+                                    ),
+                                  ),
+                                  ...activeCoupons.map((c) => _buildMyCouponTicket(c, isUsed: false)),
+                                ],
+                                if (usedCoupons.isNotEmpty) ...[
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 14, bottom: 10),
+                                    child: Text(
+                                      'Riwayat Kupon',
+                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.grey),
+                                    ),
+                                  ),
+                                  ...usedCoupons.map((c) => _buildMyCouponTicket(c, isUsed: true)),
+                                ],
+                              ],
+                            ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMyCouponTicket(Map<String, dynamic> coupon, {required bool isUsed}) {
+    final kode = coupon['kode'] ?? '';
+    final judul = coupon['judul'] ?? 'Voucher Promo';
+    final status = coupon['status'] ?? 'Aktif';
+    final expDate = coupon['tanggal_kadaluarsa'] != null
+        ? coupon['tanggal_kadaluarsa'].toString().substring(0, 10)
+        : '-';
+    final diskonPersen = (coupon['diskon_persen'] as num?)?.toInt() ?? 0;
+    final isDiskon = coupon['tipe'] == 'diskon' || diskonPersen > 0;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: isUsed ? Colors.grey.shade50 : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isUsed ? Colors.grey.shade300 : AppTheme.primaryColor.withValues(alpha: 0.3),
+          width: 1.5,
+        ),
+        boxShadow: isUsed
+            ? []
+            : [
+                BoxShadow(
+                  color: AppTheme.primaryColor.withValues(alpha: 0.08),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isUsed
+                        ? Colors.grey.shade200
+                        : isDiskon
+                            ? Colors.blue.shade50
+                            : Colors.purple.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    isDiskon ? Icons.discount_rounded : Icons.card_giftcard_rounded,
+                    color: isUsed
+                        ? Colors.grey.shade600
+                        : isDiskon
+                            ? Colors.blue.shade700
+                            : Colors.purple.shade700,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              judul,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: isUsed ? Colors.grey.shade600 : Colors.black87,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: status == 'Aktif'
+                                  ? Colors.green.shade50
+                                  : status == 'Sudah Dipakai'
+                                      ? Colors.grey.shade200
+                                      : Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              status,
+                              style: TextStyle(
+                                color: status == 'Aktif'
+                                    ? Colors.green.shade700
+                                    : status == 'Sudah Dipakai'
+                                        ? Colors.grey.shade700
+                                        : Colors.red.shade700,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        isUsed
+                            ? 'Status: $status'
+                            : isDiskon
+                                ? 'Potongan $diskonPersen% biaya sewa studio'
+                                : 'Hadiah gratis khusus saat booking',
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Berlaku hingga: $expDate',
+                        style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: isUsed ? Colors.grey.shade100 : AppTheme.primaryColor.withValues(alpha: 0.04),
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(15)),
+              border: Border(
+                top: BorderSide(color: Colors.grey.shade200, width: 1, style: BorderStyle.solid),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.lock_rounded,
+                      size: 14,
+                      color: isUsed ? Colors.grey.shade500 : AppTheme.primaryColor,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      kode,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: isUsed ? Colors.grey.shade600 : AppTheme.primaryColor,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                  ],
+                ),
+                if (!isUsed)
+                  InkWell(
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: kode));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Kode kupon berhasil disalin ke clipboard!'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(6),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(Icons.copy_rounded, size: 14, color: AppTheme.primaryColor),
+                          SizedBox(width: 4),
+                          Text(
+                            'Salin',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.primaryColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -1090,8 +1753,8 @@ class _ProfileTabState extends State<ProfileTab> {
                       modalNavigator.pop();
                       await auth.logout();
                       if (mounted) {
-                        appNavigator.pushAndRemoveUntil(
-                          MaterialPageRoute(builder: (_) => const LoginScreen()),
+                        appNavigator.pushNamedAndRemoveUntil(
+                          '/login',
                           (route) => false,
                         );
                       }
@@ -1381,12 +2044,101 @@ class _ProfileTabState extends State<ProfileTab> {
                       ),
                     ),
 
+                    // 2.5 BANNER KUPON & VOUCHER SAYA
+                    Container(
+                      margin: const EdgeInsets.only(left: 20, right: 20, top: 12),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Colors.purple.shade50, Colors.deepPurple.shade50],
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.purple.shade200),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: _showMyCouponsSheet,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.purple.shade600,
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.purple.withValues(alpha: 0.3),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Icon(Icons.confirmation_number_rounded, color: Colors.white, size: 22),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            'Kupon & Voucher Saya',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 14,
+                                              color: Colors.purple.shade900,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: Colors.purple.shade600,
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Text(
+                                              '${_userCoupons.where((c) => c['status'] == 'Aktif').length} Aktif',
+                                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Gunakan kupon saat pesan studio untuk potongan harga',
+                                        style: TextStyle(fontSize: 11, color: Colors.purple.shade800),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(Icons.chevron_right_rounded, color: Colors.purple.shade800),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
                     const SizedBox(height: 20),
 
                     // 3. MENU SECTION: AKUN
                     _buildModernSection(
                       title: 'Akun & Keamanan',
                       items: [
+                        _buildModernTile(
+                          title: 'Kupon & Voucher Saya',
+                          subtitle: 'Kupon aktif hasil tukar poin dan promo acara',
+                          icon: Icons.confirmation_number_outlined,
+                          iconBgColor: Colors.purple.shade50,
+                          iconColor: Colors.purple.shade700,
+                          onTap: _showMyCouponsSheet,
+                        ),
                         _buildModernTile(
                           title: 'Edit Profil',
                           subtitle: 'Ubah nama lengkap dan nomor kontak',

@@ -32,19 +32,29 @@ class _StudioTabState extends State<StudioTab> {
   List<String> _availableFacilities = [];
 
   Timer? _debounce;
+  bool _didInit = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.initialSearchQuery != null) {
-      _searchQuery = widget.initialSearchQuery!;
-      _searchController.text = _searchQuery;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didInit) {
+      _didInit = true;
+      final args = ModalRoute.of(context)?.settings.arguments;
+      final mapArgs = args is Map ? Map<String, dynamic>.from(args) : <String, dynamic>{};
+
+      final String? searchArg = widget.initialSearchQuery ?? mapArgs['searchQuery']?.toString();
+      final String? categoryArg = widget.initialCategory ?? mapArgs['category']?.toString();
+
+      if (searchArg != null && searchArg.isNotEmpty) {
+        _searchQuery = searchArg;
+        _searchController.text = _searchQuery;
+      }
+      if (categoryArg != null && categoryArg.isNotEmpty) {
+        _category = categoryArg;
+      }
+      _fetchFilters();
+      _fetchStudios();
     }
-    if (widget.initialCategory != null) {
-      _category = widget.initialCategory!;
-    }
-    _fetchFilters();
-    _fetchStudios();
   }
 
   @override

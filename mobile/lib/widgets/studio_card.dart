@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
-import '../screens/studio_detail_screen.dart';
 
 class StudioCard extends StatelessWidget {
   final dynamic studio;
@@ -16,11 +15,10 @@ class StudioCard extends StatelessWidget {
 
     return GestureDetector(
       onTap: () {
-        Navigator.push(
+        Navigator.pushNamed(
           context,
-          MaterialPageRoute(
-            builder: (context) => StudioDetailScreen(studioId: studio['id']),
-          ),
+          '/studio-detail',
+          arguments: studio,
         );
       },
       child: Container(

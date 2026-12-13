@@ -15,9 +15,19 @@ const verifyToken = (req, res, next) => {
 
 const requireAdmin = (req, res, next) => {
   if (req.user.role !== 'admin') {
-    return res.status(403).json({ success: false, message: 'Membutuhkan hak akses admin', data: null });
+    return res.status(403).json({ success: false, message: 'Membutuhkan hak akses admin utama', data: null });
   }
   next();
 };
 
-module.exports = { verifyToken, requireAdmin };
+const requireStudioAdmin = (req, res, next) => {
+  if (req.user.role === 'admin') {
+    return next();
+  }
+  if (req.user.role === 'studio_admin' && req.user.studio_id) {
+    return next();
+  }
+  return res.status(403).json({ success: false, message: 'Membutuhkan hak akses admin studio', data: null });
+};
+
+module.exports = { verifyToken, requireAdmin, requireStudioAdmin };

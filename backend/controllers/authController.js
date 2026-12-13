@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
+const { ensureAppSchema } = require('../utils/bookingHelpers');
 
 // helper for email validation
 const validateEmail = (email) => {
@@ -50,7 +51,9 @@ exports.register = async (req, res) => {
 
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    await ensureAppSchema();
+    const email = req.body.email ? String(req.body.email).trim() : '';
+    const password = req.body.password;
     
     if (!email || !password) {
       return res.status(400).json({ success: false, message: 'Email dan password harus diisi', data: null });
@@ -63,7 +66,17 @@ exports.login = async (req, res) => {
     const validPassword = await bcrypt.compare(password, user.password_hash);
     if (!validPassword) return res.status(401).json({ success: false, message: 'Password salah', data: null });
 
-    const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+    const tokenPayload = {
+      id: user.id,
+      role: user.role,
+      studio_id: user.studio_id || null,
+    };
+    const token = jwt.sign(tokenPayload, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+
+    if (user.role === 'studio_admin' && user.studio_id) {
+      const [studios] = await db.query('SELECT nama_studio FROM studios WHERE id = ?', [user.studio_id]);
+      user.nama_studio = studios[0]?.nama_studio || null;
+    }
     
     delete user.password_hash; // never send password
     
@@ -73,6 +86,7 @@ exports.login = async (req, res) => {
       data: { token, user }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: 'Server error', data: null });
+    console.error('Login error:', error);
+    res.status(500).json({ success: false, message: 'Server error: ' + error.message, data: null });
   }
 };

@@ -12,7 +12,58 @@ exports.validatePromo = async (req, res) => {
 
     const cleanKode = kode.trim().toUpperCase();
 
-    // 1. Cek keberadaan kupon
+    // 1. Cek apakah ini kupon hasil penukaran poin user (user_coupons)
+    const [userCoupons] = await db.query('SELECT * FROM user_coupons WHERE UPPER(kode) = ?', [cleanKode]);
+    if (userCoupons.length > 0) {
+      const uc = userCoupons[0];
+
+      // Aturan: Kupon hanya bisa digunakan oleh akun yang telah menukarkannya!
+      if (userId && uc.user_id != userId) {
+        return res.status(403).json({ 
+          success: false, 
+          message: 'Kupon ini hanya dapat digunakan oleh akun yang telah menukarkannya.', 
+          data: null 
+        });
+      }
+
+      if (uc.status !== 'Aktif') {
+        return res.status(400).json({ 
+          success: false, 
+          message: `Kupon "${cleanKode}" tidak dapat digunakan karena statusnya sudah ${uc.status}.`, 
+          data: null 
+        });
+      }
+
+      const todayStr = new Date().toISOString().split('T')[0];
+      if (uc.tanggal_kadaluarsa) {
+        const expStr = uc.tanggal_kadaluarsa.toString().substring(0, 10);
+        if (todayStr > expStr) {
+          return res.status(400).json({ 
+            success: false, 
+            message: `Kupon "${cleanKode}" sudah kedaluwarsa pada ${expStr}.`, 
+            data: null 
+          });
+        }
+      }
+
+      return res.json({ 
+        success: true, 
+        message: uc.diskon_persen > 0 
+          ? `Kupon "${uc.judul}" berhasil digunakan! Diskon ${uc.diskon_persen}%`
+          : `Kupon "${uc.judul}" berhasil digunakan! Hadiah gratis telah diaktifkan untuk pesanan ini.`, 
+        data: { 
+          id: uc.id,
+          kode: uc.kode,
+          nama_acara: uc.judul,
+          diskon_persen: uc.diskon_persen,
+          tipe: uc.tipe,
+          is_user_coupon: true,
+          tanggal_berakhir: uc.tanggal_kadaluarsa ? uc.tanggal_kadaluarsa.toString().substring(0, 10) : null,
+        } 
+      });
+    }
+
+    // 2. Cek keberadaan kupon umum (promos)
     const [promos] = await db.query('SELECT * FROM promos WHERE UPPER(kode) = ?', [cleanKode]);
     if (promos.length === 0) {
       return res.status(404).json({ success: false, message: 'Kode kupon promo tidak ditemukan', data: null });
@@ -20,7 +71,7 @@ exports.validatePromo = async (req, res) => {
 
     const promo = promos[0];
 
-    // 2. Cek status aktif
+    // 3. Cek status aktif
     if (!promo.aktif) {
       return res.status(400).json({ success: false, message: 'Kupon promo ini sedang tidak aktif', data: null });
     }

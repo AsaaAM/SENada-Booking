@@ -7,6 +7,8 @@ const { verifyToken, requireAdmin } = require('../middleware/authMiddleware');
 router.get('/bookings', verifyToken, requireAdmin, adminController.getAllBookings);
 router.put('/bookings/:id/approve', verifyToken, requireAdmin, adminController.approveBooking);
 router.put('/bookings/:id/reject', verifyToken, requireAdmin, adminController.rejectBooking);
+router.get('/studio-admins', verifyToken, requireAdmin, adminController.getStudioAdmins);
+router.post('/studio-admins', verifyToken, requireAdmin, adminController.upsertStudioAdmin);
 
 const upload = require('../middleware/uploadMiddleware');
 

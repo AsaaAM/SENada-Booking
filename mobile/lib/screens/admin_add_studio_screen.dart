@@ -53,44 +53,52 @@ class _AdminAddStudioScreenState extends State<AdminAddStudioScreen> {
   bool _isLoading = false;
   String _loadingMessage = 'Menyimpan data...';
   bool _showUrlInput = false;
+  Map<String, dynamic>? _studioToEdit;
+  bool _didInit = false;
 
-  bool get _isEditMode => widget.studioToEdit != null;
+  bool get _isEditMode => _studioToEdit != null;
 
   @override
-  void initState() {
-    super.initState();
-    if (_isEditMode) {
-      final s = widget.studioToEdit!;
-      _nameController.text = s['nama_studio']?.toString() ?? '';
-      _locationController.text = s['lokasi']?.toString() ?? '';
-      _descriptionController.text = s['deskripsi']?.toString() ?? '';
-      if (s['harga_per_jam'] != null) {
-        _priceController.text = s['harga_per_jam'].toString().replaceAll(RegExp(r'\.00$'), '');
-      }
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didInit) {
+      _didInit = true;
+      final args = ModalRoute.of(context)?.settings.arguments;
+      _studioToEdit = widget.studioToEdit ?? (args is Map ? Map<String, dynamic>.from(args) : null);
 
-      if (s['jam_buka'] != null) {
-        final parts = s['jam_buka'].toString().split(':');
-        if (parts.length >= 2) {
-          _jamBuka = TimeOfDay(hour: int.tryParse(parts[0]) ?? 8, minute: int.tryParse(parts[1]) ?? 0);
+      if (_isEditMode) {
+        final s = _studioToEdit!;
+        _nameController.text = s['nama_studio']?.toString() ?? '';
+        _locationController.text = s['lokasi']?.toString() ?? '';
+        _descriptionController.text = s['deskripsi']?.toString() ?? '';
+        if (s['harga_per_jam'] != null) {
+          _priceController.text = s['harga_per_jam'].toString().replaceAll(RegExp(r'\.00$'), '');
         }
-      }
 
-      if (s['jam_tutup'] != null) {
-        final parts = s['jam_tutup'].toString().split(':');
-        if (parts.length >= 2) {
-          _jamTutup = TimeOfDay(hour: int.tryParse(parts[0]) ?? 23, minute: int.tryParse(parts[1]) ?? 0);
+        if (s['jam_buka'] != null) {
+          final parts = s['jam_buka'].toString().split(':');
+          if (parts.length >= 2) {
+            _jamBuka = TimeOfDay(hour: int.tryParse(parts[0]) ?? 8, minute: int.tryParse(parts[1]) ?? 0);
+          }
         }
-      }
 
-      if (s['fasilitas'] != null && s['fasilitas'] is List) {
-        _selectedFacilities = (s['fasilitas'] as List).map((f) => f.toString()).toList();
-      }
+        if (s['jam_tutup'] != null) {
+          final parts = s['jam_tutup'].toString().split(':');
+          if (parts.length >= 2) {
+            _jamTutup = TimeOfDay(hour: int.tryParse(parts[0]) ?? 23, minute: int.tryParse(parts[1]) ?? 0);
+          }
+        }
 
-      // Load existing photos
-      if (s['foto_urls'] != null && s['foto_urls'] is List && (s['foto_urls'] as List).isNotEmpty) {
-        _existingPhotoUrls.addAll((s['foto_urls'] as List).map((u) => u.toString()));
-      } else if (s['foto_url'] != null && s['foto_url'].toString().isNotEmpty) {
-        _existingPhotoUrls.add(s['foto_url'].toString());
+        if (s['fasilitas'] != null && s['fasilitas'] is List) {
+          _selectedFacilities = (s['fasilitas'] as List).map((f) => f.toString()).toList();
+        }
+
+        // Load existing photos
+        if (s['foto_urls'] != null && s['foto_urls'] is List && (s['foto_urls'] as List).isNotEmpty) {
+          _existingPhotoUrls.addAll((s['foto_urls'] as List).map((u) => u.toString()));
+        } else if (s['foto_url'] != null && s['foto_url'].toString().isNotEmpty) {
+          _existingPhotoUrls.add(s['foto_url'].toString());
+        }
       }
     }
   }
@@ -257,10 +265,10 @@ class _AdminAddStudioScreenState extends State<AdminAddStudioScreen> {
       final data = {
         'nama_studio': _nameController.text.trim(),
         'lokasi': _locationController.text.trim(),
-        'jarak_statis': widget.studioToEdit?['jarak_statis'] ?? 2.5,
+        'jarak_statis': _studioToEdit?['jarak_statis'] ?? 2.5,
         'deskripsi': _descriptionController.text.trim(),
         'harga_per_jam': price,
-        'rating': widget.studioToEdit?['rating'] ?? 5.0,
+        'rating': _studioToEdit?['rating'] ?? 5.0,
         'foto_url': primaryPhoto,
         'foto_urls': finalPhotoUrls,
         'jam_buka': _formatTimeOfDay(_jamBuka),
@@ -269,7 +277,7 @@ class _AdminAddStudioScreenState extends State<AdminAddStudioScreen> {
       };
 
       final response = _isEditMode
-          ? await _api.dio.put('/studios/${widget.studioToEdit!['id']}', data: data)
+          ? await _api.dio.put('/studios/${_studioToEdit!['id']}', data: data)
           : await _api.dio.post('/studios', data: data);
 
       if (response.statusCode == 201 || response.statusCode == 200) {

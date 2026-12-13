@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
-import 'schedule_selection_screen.dart';
 
 class StudioDetailScreen extends StatefulWidget {
-  final int studioId;
+  final int? studioId;
 
-  const StudioDetailScreen({super.key, required this.studioId});
+  const StudioDetailScreen({super.key, this.studioId});
 
   @override
   State<StudioDetailScreen> createState() => _StudioDetailScreenState();
@@ -16,16 +15,33 @@ class _StudioDetailScreenState extends State<StudioDetailScreen> {
   final ApiService _api = ApiService();
   Map<String, dynamic>? _studio;
   bool _isLoading = true;
+  bool _didInit = false;
 
   @override
-  void initState() {
-    super.initState();
-    _fetchStudioDetail();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didInit) {
+      _didInit = true;
+      final args = ModalRoute.of(context)?.settings.arguments;
+      int? resolvedId = widget.studioId;
+      if (args is Map) {
+        _studio = Map<String, dynamic>.from(args);
+        resolvedId ??= (args['id'] as num?)?.toInt();
+      } else if (args is int) {
+        resolvedId ??= args;
+      }
+
+      if (resolvedId != null) {
+        _fetchStudioDetail(resolvedId);
+      } else {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
-  Future<void> _fetchStudioDetail() async {
+  Future<void> _fetchStudioDetail(int studioId) async {
     try {
-      final response = await _api.dio.get('/studios/${widget.studioId}');
+      final response = await _api.dio.get('/studios/$studioId');
       if (response.statusCode == 200 && response.data['success']) {
         if (mounted) {
           setState(() {
@@ -241,6 +257,103 @@ class _StudioDetailScreenState extends State<StudioDetailScreen> {
                   ),
                   
                   const SizedBox(height: 24),
+                  if ((_studio!['rooms'] as List?) != null && (_studio!['rooms'] as List).isNotEmpty) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Pilihan Ruangan (Room)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                        Text(
+                          '${(_studio!['rooms'] as List).length} Room',
+                          style: const TextStyle(color: AppTheme.primaryColor, fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ...(_studio!['rooms'] as List).map<Widget>((rawRoom) {
+                      final r = Map<String, dynamic>.from(rawRoom);
+                      final bool isAvailable = r['status'] == 'Tersedia';
+                      final rPrice = 'Rp${r['harga_per_jam'].toString().replaceAll(RegExp(r'\.00$'), '')}';
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isAvailable ? Colors.white : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isAvailable ? AppTheme.primaryColor.withValues(alpha: 0.25) : Colors.grey.shade300,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: isAvailable ? AppTheme.primaryColor.withValues(alpha: 0.1) : Colors.grey.shade200,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                Icons.meeting_room_outlined,
+                                color: isAvailable ? AppTheme.primaryColor : Colors.grey,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          r['nama_room']?.toString() ?? 'Room',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                            color: isAvailable ? AppTheme.textPrimaryColor : Colors.grey.shade600,
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: isAvailable ? Colors.green.shade50 : Colors.red.shade50,
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          isAvailable ? 'Tersedia' : 'Maintenance',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: isAvailable ? Colors.green.shade700 : Colors.red.shade700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '${r['tipe_room'] ?? 'Reguler'} • Kapasitas ${r['kapasitas'] ?? 5} orang',
+                                    style: const TextStyle(fontSize: 12, color: AppTheme.textSecondaryColor),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '$rPrice /jam',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: isAvailable ? AppTheme.primaryColor : Colors.grey,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 16),
+                  ],
+
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -301,11 +414,10 @@ class _StudioDetailScreenState extends State<StudioDetailScreen> {
             ),
             ElevatedButton(
               onPressed: () {
-                Navigator.push(
+                Navigator.pushNamed(
                   context,
-                  MaterialPageRoute(
-                    builder: (context) => ScheduleSelectionScreen(studio: _studio!),
-                  ),
+                  '/schedule-selection',
+                  arguments: _studio!,
                 );
               },
               style: ElevatedButton.styleFrom(

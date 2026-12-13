@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
 import '../widgets/studio_card.dart';
-import 'studio_tab.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
@@ -68,7 +67,11 @@ class _HomeTabState extends State<HomeTab> {
             TextField(
               onSubmitted: (value) {
                 if (value.isNotEmpty) {
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => StudioTab(initialSearchQuery: value)));
+                  Navigator.pushNamed(
+                    context,
+                    '/studios',
+                    arguments: {'searchQuery': value},
+                  );
                 }
               },
               decoration: InputDecoration(
@@ -115,7 +118,7 @@ class _HomeTabState extends State<HomeTab> {
                 const Text('Kategori', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 TextButton(
                   onPressed: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (context) => const StudioTab()));
+                    Navigator.pushNamed(context, '/studios');
                   },
                   child: const Text('Lihat semua', style: TextStyle(color: AppTheme.primaryColor)),
                 ),
@@ -131,6 +134,49 @@ class _HomeTabState extends State<HomeTab> {
                 _buildCategoryItem(Icons.piano, 'Piano'),
               ],
             ),
+            const SizedBox(height: 20),
+            InkWell(
+              onTap: () => Navigator.pushNamed(context, '/json-catalog'),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryColor.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.2)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryColor,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.inventory_2_rounded, color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Katalog Alat & Paket Musik',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Lihat 10 pilihan sewa alat & paket tambahan studio',
+                            style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryColor),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, color: AppTheme.primaryColor),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 24),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -138,7 +184,7 @@ class _HomeTabState extends State<HomeTab> {
                 const Text('Studio populer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 TextButton(
                   onPressed: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (context) => const StudioTab()));
+                    Navigator.pushNamed(context, '/studios');
                   },
                   child: const Text('Lihat semua', style: TextStyle(color: AppTheme.primaryColor)),
                 ),
@@ -174,7 +220,11 @@ class _HomeTabState extends State<HomeTab> {
   Widget _buildCategoryItem(IconData icon, String label) {
     return GestureDetector(
       onTap: () {
-        Navigator.push(context, MaterialPageRoute(builder: (context) => StudioTab(initialCategory: label)));
+        Navigator.pushNamed(
+          context,
+          '/studios',
+          arguments: {'category': label},
+        );
       },
       child: Column(
         children: [
