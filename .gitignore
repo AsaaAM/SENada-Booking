@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Backend
+node_modules/
+backend/.env
+serviceAccountKey.json
+**/serviceAccountKey.json
