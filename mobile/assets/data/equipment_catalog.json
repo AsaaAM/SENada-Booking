@@ -1,0 +1,192 @@
+[
+  {
+    "id": "EQ-001",
+    "nama": "Fender Player Stratocaster",
+    "kategori": "Gitar & Bass",
+    "merk": "Fender",
+    "harga_sewa": 45000,
+    "satuan": "sesi",
+    "rating": 4.9,
+    "stok": 4,
+    "tersedia": true,
+    "icon": "guitar",
+    "deskripsi": "Gitar elektrik klasik dengan 3 pickup single-coil yang jernih, ideal untuk genre pop, rock, blues, dan funk.",
+    "spesifikasi": [
+      "Body: Alder Gloss Polyester",
+      "Pickup: 3x Player Series Alnico 5 Single-Coil",
+      "Neck: Maple Modern C",
+      "Termasuk kabel instrumen & strap"
+    ]
+  },
+  {
+    "id": "EQ-002",
+    "nama": "Fender Player Jazz Bass",
+    "kategori": "Gitar & Bass",
+    "merk": "Fender",
+    "harga_sewa": 45000,
+    "satuan": "sesi",
+    "rating": 4.8,
+    "stok": 3,
+    "tersedia": true,
+    "icon": "bass",
+    "deskripsi": "Bass elektrik 4-senar dengan karakter punchy dan neck ramping yang nyaman untuk latihan band maupun rekaman.",
+    "spesifikasi": [
+      "4-String Electric Bass",
+      "Pickup: Dual Player Series Single-Coil Jazz Bass",
+      "Bridge: 4-Saddle Standard",
+      "Termasuk kabel & tuner klip"
+    ]
+  },
+  {
+    "id": "EQ-003",
+    "nama": "Marshall DSL40CR Tube Amp",
+    "kategori": "Amplifier",
+    "merk": "Marshall",
+    "harga_sewa": 60000,
+    "satuan": "sesi",
+    "rating": 4.9,
+    "stok": 2,
+    "tersedia": true,
+    "icon": "amp",
+    "deskripsi": "Amplifier tabung 40W legendaris dengan pilihan channel Classic Gain dan Ultra Gain serta speaker Celestion V-Type.",
+    "spesifikasi": [
+      "Output: 40W / 20W Power Reduction",
+      "Speaker: 1x12 Celestion V-Type",
+      "4 Mode Channel dengan Digital Reverb",
+      "Termasuk footswitch 2-way"
+    ]
+  },
+  {
+    "id": "EQ-004",
+    "nama": "Tama Imperialstar 5-Piece Drum Kit",
+    "kategori": "Drum",
+    "merk": "Tama",
+    "harga_sewa": 85000,
+    "satuan": "sesi",
+    "rating": 4.8,
+    "stok": 2,
+    "tersedia": true,
+    "icon": "drum",
+    "deskripsi": "Set drum akustik lengkap 5-piece dengan shell poplar dan paket simbal Meinl HCS, cocok untuk latihan full band.",
+    "spesifikasi": [
+      "Bass Drum 22\", Tom 10\" & 12\", Floor Tom 16\", Snare 14\"",
+      "Simbal: Meinl HCS Hi-Hat, Crash, Ride",
+      "Hardware: Double-braced stands + Iron Cobra pedal",
+      "Termasuk 1 pasang drumstick 5A"
+    ]
+  },
+  {
+    "id": "EQ-005",
+    "nama": "Yamaha MODX6+ Synthesizer",
+    "kategori": "Keyboard",
+    "merk": "Yamaha",
+    "harga_sewa": 75000,
+    "satuan": "sesi",
+    "rating": 4.9,
+    "stok": 3,
+    "tersedia": true,
+    "icon": "keyboard",
+    "deskripsi": "Synthesizer 61-keys bertenaga AWM2 dan FM-X dengan ribuan suara piano akustik, string, pad, dan synth modern.",
+    "spesifikasi": [
+      "61 Semi-Weighted Keys",
+      "Engine: AWM2 (128-note) + FM-X (128-note)",
+      "Built-in USB Audio Interface",
+      "Termasuk sustain pedal & stand X-double"
+    ]
+  },
+  {
+    "id": "EQ-006",
+    "nama": "Neumann TLM 103 Condenser Mic",
+    "kategori": "Audio & Mic",
+    "merk": "Neumann",
+    "harga_sewa": 90000,
+    "satuan": "sesi",
+    "rating": 5.0,
+    "stok": 2,
+    "tersedia": true,
+    "icon": "mic",
+    "deskripsi": "Mikrofon kondensor diafragma besar kelas studio profesional dengan noise sangat rendah untuk rekaman vokal dan instrumen akustik.",
+    "spesifikasi": [
+      "Polar Pattern: Cardioid",
+      "Self-Noise: 7 dB-A (Ultra Low Noise)",
+      "Membutuhkan 48V Phantom Power",
+      "Termasuk shockmount, pop filter, & kabel XLR"
+    ]
+  },
+  {
+    "id": "EQ-007",
+    "nama": "Focusrite Scarlett 18i20 Gen 3",
+    "kategori": "Audio & Mic",
+    "merk": "Focusrite",
+    "harga_sewa": 70000,
+    "satuan": "sesi",
+    "rating": 4.8,
+    "stok": 3,
+    "tersedia": true,
+    "icon": "interface",
+    "deskripsi": "Audio interface USB 18-in/20-out dengan 8 preamp Air-enabled untuk kebutuhan rekaman live band multitrack.",
+    "spesifikasi": [
+      "8 Mic Preamp dengan Mode Air",
+      "Resolusi: 24-bit / 192 kHz",
+      "Dual Headphone Output Independen",
+      "Kompatibel Windows & macOS via USB-C"
+    ]
+  },
+  {
+    "id": "EQ-008",
+    "nama": "Behringer X32 Compact Digital Mixer",
+    "kategori": "Audio & Mic",
+    "merk": "Behringer",
+    "harga_sewa": 120000,
+    "satuan": "sesi",
+    "rating": 4.9,
+    "stok": 1,
+    "tersedia": true,
+    "icon": "mixer",
+    "deskripsi": "Mixer digital 40-input dengan 16 preamp MIDAS dan motorized faders untuk kontrol live sound maupun multitrack recording.",
+    "spesifikasi": [
+      "16 MIDAS-designed Mic Preamps",
+      "17 Motorized 100mm Faders",
+      "32x32 USB Audio Interface Terintegrasi",
+      "Kontrol jarak jauh via iPad / Tablet"
+    ]
+  },
+  {
+    "id": "EQ-009",
+    "nama": "Paket Live Recording Multitrack",
+    "kategori": "Paket Studio",
+    "merk": "SENada Pro",
+    "harga_sewa": 250000,
+    "satuan": "paket",
+    "rating": 4.9,
+    "stok": 5,
+    "tersedia": true,
+    "icon": "package",
+    "deskripsi": "Paket tambahan rekaman live multitrack bersama sound engineer SENada, lengkap dengan hasil raw stem WAV 24-bit.",
+    "spesifikasi": [
+      "Pendampingan 1 Sound Engineer berpengalaman",
+      "Rekaman hingga 16 track simultan",
+      "Output file WAV 24-bit / 48 kHz + Rough Mix MP3",
+      "Durasi layanan mengikuti jadwal booking studio"
+    ]
+  },
+  {
+    "id": "EQ-010",
+    "nama": "Paket Podcast Video & Audio Pro",
+    "kategori": "Paket Studio",
+    "merk": "SENada Pro",
+    "harga_sewa": 180000,
+    "satuan": "paket",
+    "rating": 4.7,
+    "stok": 4,
+    "tersedia": true,
+    "icon": "podcast",
+    "deskripsi": "Paket perlengkapan podcast lengkap untuk hingga 4 pembicara menggunakan mic broadcast dinamis, lighting, dan rekaman multitrack.",
+    "spesifikasi": [
+      "4x Shure SM7B / Broadcast Dynamic Mic + Boom Arm",
+      "4x Headphone Monitoring Tertutup",
+      "2x LED Softbox Studio Lighting",
+      "Rekaman audio bersih siap publish"
+    ]
+  }
+]
